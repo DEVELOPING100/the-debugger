@@ -172,6 +172,43 @@ class TaPageFlowIntegrationTest {
         }
     }
 
+    @Test
+    void taClosesAndReopensTheQueue() throws Exception {
+        Lab lab = newLab("TAPG04");
+        long waiting = submit(lab, "tapage.d1@unb.ca", "My test fails on Windows only", "Row 7");
+
+        // Students can never open or close a queue
+        mvc.perform(post("/api/ta/sessions/" + lab.session().getId() + "/close")
+                        .header("Authorization", basic("tapage.d1@unb.ca")))
+                .andExpect(status().isForbidden());
+
+        // The TA closes it: the student already waiting keeps their place
+        queueSwitch(lab, "close")
+                .andExpect(jsonPath("$.sessionId").value(lab.session().getId().intValue()))
+                .andExpect(jsonPath("$.queueOpen").value(false));
+        queue(lab, TA)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value((int) waiting))
+                .andExpect(jsonPath("$[0].status").value("WAITING"));
+        List<AuditLog> history = auditLogRepository.findByRequestIdOrderByChangedAtAsc(waiting);
+        assertEquals("Queue closed by TA; still in line", history.get(history.size() - 1).getReason());
+
+        // The page shows it as closed, and nobody new can join
+        mvc.perform(get("/api/sessions/join/TAPG04").header("Authorization", basic(TA)))
+                .andExpect(jsonPath("$.queueOpen").value(false));
+        findOrRegister("tapage.d2@unb.ca", "Student", Role.STUDENT);
+        postRequest(lab, "tapage.d2@unb.ca", "Late question", "Row 8")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("This session's queue is closed"));
+
+        // Closing twice is refused; after reopening, students can join again
+        mvc.perform(post("/api/ta/sessions/" + lab.session().getId() + "/close")
+                        .header("Authorization", basic(TA)))
+                .andExpect(status().isConflict());
+        queueSwitch(lab, "open").andExpect(jsonPath("$.queueOpen").value(true));
+        submit(lab, "tapage.d2@unb.ca", "Late question", "Row 8");
+    }
+
     // ---- helpers: each one is one call the TA page makes ----
 
     private record Lab(LabSession session, Category category) {
@@ -192,14 +229,27 @@ class TaPageFlowIntegrationTest {
     private long submit(Lab lab, String studentEmail, String description, String seat)
             throws Exception {
         findOrRegister(studentEmail, "Student", Role.STUDENT);
-        String json = mvc.perform(post("/api/requests").header("Authorization", basic(studentEmail))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"sessionId\":" + lab.session().getId() + ",\"categoryId\":"
-                                + lab.category().getId() + ",\"description\":\"" + description
-                                + "\",\"seat\":\"" + seat + "\"}"))
+        String json = postRequest(lab, studentEmail, description, seat)
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(json, "$.id")).longValue();
+    }
+
+    /** The student page's "Join the queue" call, with no expected status. */
+    private ResultActions postRequest(Lab lab, String studentEmail, String description,
+            String seat) throws Exception {
+        return mvc.perform(post("/api/requests").header("Authorization", basic(studentEmail))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sessionId\":" + lab.session().getId() + ",\"categoryId\":"
+                        + lab.category().getId() + ",\"description\":\"" + description
+                        + "\",\"seat\":\"" + seat + "\"}"));
+    }
+
+    /** The Open queue / Close queue button. */
+    private ResultActions queueSwitch(Lab lab, String action) throws Exception {
+        return mvc.perform(post("/api/ta/sessions/" + lab.session().getId() + "/" + action)
+                        .header("Authorization", basic(TA)))
+                .andExpect(status().isOk());
     }
 
     private ResultActions queue(Lab lab, String taEmail) throws Exception {

@@ -1,4 +1,5 @@
 /* TA page: open a lab by its join code, work the queue (SCRUM-7),
+   open and close the queue (SCRUM-8),
    and answer similar questions all at once (SCRUM-10, SCRUM-11). */
 (() => {
   const REFRESH_MS = 2000;               // NFR2: refresh every 2 seconds
@@ -10,6 +11,7 @@
   const el = (id) => document.getElementById(id);
   const message = el("message");
   let session = null;   // SessionInfo from the server
+  let joinCode = null;  // the code this lab was opened with, to re-read the session
   let queue = [];       // open requests (HelpRequestResponse), oldest first
   let busy = false;     // true while an action runs, so a button can't send it twice
   let timer = null;
@@ -27,6 +29,7 @@
   el("leave-session").addEventListener("click", () => {
     LabLine.write(SESSION_KEY, null);
     session = null;
+    joinCode = null;
     queue = [];
     stopRefresh();
     clearGroups();
@@ -36,12 +39,14 @@
   async function openSession(code) {
     try {
       session = await LabLine.api("GET", "/api/sessions/join/" + encodeURIComponent(code.trim()));
-      LabLine.write(SESSION_KEY, code.trim());
+      joinCode = code.trim();
+      LabLine.write(SESSION_KEY, joinCode);
       LabLine.showMessage(message, "", "error");
       await refreshQueue();
       startRefresh();
     } catch (error) {
       session = null;
+      joinCode = null;
       LabLine.showMessage(message, error.message, "error");
       render();
     }
@@ -49,10 +54,16 @@
 
   // ---------- the queue, refreshed every 2 s ----------
 
+  /** Re-reads the session too, so every TA of the lab sees when the queue opens or closes. */
   async function refreshQueue() {
     if (!session) { return; }
     try {
-      queue = (await LabLine.api("GET", "/api/ta/sessions/" + session.id + "/queue")) || [];
+      const [info, open] = await Promise.all([
+        LabLine.api("GET", "/api/sessions/join/" + encodeURIComponent(joinCode)),
+        LabLine.api("GET", "/api/ta/sessions/" + session.id + "/queue"),
+      ]);
+      session = info;
+      queue = open || [];
       render();
     } catch (error) {
       LabLine.showMessage(message, error.message, "error");
@@ -73,6 +84,15 @@
   el("claim-next").addEventListener("click", () =>
       act("/api/ta/sessions/" + session.id + "/claim-next",
           (claimed) => "You're helping the student at " + claimed.seat + "."));
+
+  // Closing only stops new students joining; the ones already waiting stay in line.
+  el("toggle-queue").addEventListener("click", () => {
+    const closing = session.queueOpen;
+    act("/api/ta/sessions/" + session.id + (closing ? "/close" : "/open"),
+        () => closing
+            ? "Queue closed. Nobody new can join; students already waiting stay in line."
+            : "Queue open. Students can join now.");
+  });
 
   /** A button handler that sends one action (resolve, defer or return) for one request. */
   function requestAction(request, action, doneText) {
@@ -141,6 +161,9 @@
     el("session-room").textContent = session.room ? "Room " + session.room : "";
     el("queue-chip").textContent = session.queueOpen ? "QUEUE OPEN" : "QUEUE CLOSED";
     el("queue-chip").className = "chip " + (session.queueOpen ? "OPEN" : "CLOSED");
+    el("toggle-queue").textContent = session.queueOpen ? "Close queue" : "Open queue";
+    el("toggle-queue").className = session.queueOpen ? "btn-secondary" : "btn-primary";
+    el("toggle-queue").disabled = busy;
 
     const waiting = queue.filter((request) => request.status === "WAITING").length;
     el("waiting-count").textContent = waiting;
