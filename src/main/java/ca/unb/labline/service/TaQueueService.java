@@ -22,18 +22,21 @@ import org.springframework.transaction.annotation.Transactional;
  *   CLAIMED or DEFERRED -> WAITING  (return to queue; keeps its original place)
  *   WAITING, or CLAIMED by this TA -> RESOLVED  (one broadcast answer to a cluster, SCRUM-11)
  * Every status change is written to the audit log through AuditLogger.
+ * A TA can also open and close the session's queue (SCRUM-8).
  */
 @Service
 public class TaQueueService {
 
     private static final Set<RequestStatus> OPEN_STATUSES =
             Set.of(RequestStatus.WAITING, RequestStatus.CLAIMED, RequestStatus.DEFERRED);
+    private static final Set<RequestStatus> WAITING_ONLY = Set.of(RequestStatus.WAITING);
 
     private static final String CLAIM_REASON = "Claimed by TA";
     private static final String RESOLVE_REASON = "Resolved by TA";
     private static final String DEFAULT_DEFER_REASON = "Deferred by TA";
     private static final String DEFAULT_RETURN_REASON = "Returned to queue by TA";
     private static final String BROADCAST_PREFIX = "Broadcast answer: ";
+    private static final String QUEUE_CLOSED_REASON = "Queue closed by TA; still in line";
 
     /** The answer is kept as the audit reason (VARCHAR 255), so it must fit with the prefix. */
     public static final int MAX_ANSWER_LENGTH = 230;
@@ -125,6 +128,43 @@ public class TaQueueService {
         return cluster.stream()
                 .map(request -> resolveByBroadcast(request, ta, reason))
                 .toList();
+    }
+
+    /** SCRUM-8: students can submit requests again. */
+    @Transactional
+    public LabSession openQueue(Long sessionId, String taEmail) {
+        User ta = findUser(taEmail);
+        LabSession session = findSession(sessionId);
+        requireStaffOf(session, ta);
+        if (session.isQueueOpen()) {
+            throw new InvalidStatusChangeException("The queue is already open");
+        }
+
+        session.openQueue();
+        return labSessionRepository.save(session);
+    }
+
+    /**
+     * SCRUM-8: no new requests after this. Students already waiting keep their
+     * place so the TAs can still help them before the lab ends. Each of them gets
+     * an audit row (status unchanged) so the log shows when the queue closed.
+     */
+    @Transactional
+    public LabSession closeQueue(Long sessionId, String taEmail) {
+        User ta = findUser(taEmail);
+        LabSession session = findSession(sessionId);
+        requireStaffOf(session, ta);
+        if (!session.isQueueOpen()) {
+            throw new InvalidStatusChangeException("The queue is already closed");
+        }
+
+        session.closeQueue();
+        LabSession saved = labSessionRepository.save(session);
+        helpRequestRepository
+                .findBySessionIdAndStatusInOrderByTimeJoinedAsc(sessionId, WAITING_ONLY)
+                .forEach(request -> auditLogger.record(request, RequestStatus.WAITING,
+                        RequestStatus.WAITING, ta, QUEUE_CLOSED_REASON));
+        return saved;
     }
 
     private List<HelpRequest> findAnswerableRequests(Long sessionId, List<Long> requestIds, User ta) {
