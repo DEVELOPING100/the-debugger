@@ -8,6 +8,7 @@ import ca.unb.labline.repository.CategoryRepository;
 import ca.unb.labline.repository.HelpRequestRepository;
 import ca.unb.labline.repository.LabSessionRepository;
 import ca.unb.labline.repository.UserRepository;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -26,6 +27,9 @@ public class StudentQueueService {
             List.of(RequestStatus.WAITING, RequestStatus.CLAIMED, RequestStatus.DEFERRED);
     private static final List<RequestStatus> WAITING_ONLY = List.of(RequestStatus.WAITING);
     private static final int BEING_HELPED = 0;
+
+    /** SCRUM-6: used for the estimate until any request in the session has been resolved. */
+    private static final int DEFAULT_MINUTES_PER_REQUEST = 5;
 
     private final LabSessionRepository labSessionRepository;
     private final CategoryRepository categoryRepository;
@@ -60,7 +64,7 @@ public class StudentQueueService {
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() -> new UserNotFoundException("No account for " + studentEmail));
         List<HelpRequest> waitingLine = helpRequestRepository
-                .findBySessionIdAndStatusInOrderByTimeJoinedAsc(sessionId, WAITING_ONLY);
+                .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(sessionId, WAITING_ONLY);
         return helpRequestRepository
                 .findFirstBySessionIdAndStudentIdAndStatusIn(sessionId, student.getId(), OPEN_STATUSES)
                 .map(request -> toStatus(request, waitingLine));
@@ -79,10 +83,11 @@ public class StudentQueueService {
 
 
     private MyRequestStatus toStatus(HelpRequest request, List<HelpRequest> waitingLine) {
+        Integer position = positionOf(request, waitingLine);
         return new MyRequestStatus(request.getId(), request.getStatus(),
                 request.getCategory().getId(), request.getCategory().getName(),
-                request.getDescription(), request.getSeat(),
-                positionOf(request, waitingLine), waitingLine.size());
+                request.getDescription(), request.getSeat(), position, waitingLine.size(),
+                estimatedWaitMinutes(request, position));
     }
 
     /** 1 = next in line; 0 = a TA is helping; null = deferred (not in line). */
@@ -99,6 +104,35 @@ public class StudentQueueService {
             }
         }
         return null;
+    }
+
+    /**
+     * SCRUM-6: a rough estimate, in minutes, until a TA reaches this student.
+     * position (how many WAITING students are ahead, including this one) times
+     * the session's average handling time so far, split across its active TAs.
+     * Follows position's own null/0 rule: null while DEFERRED, 0 while CLAIMED.
+     */
+    private Integer estimatedWaitMinutes(HelpRequest request, Integer position) {
+        if (position == null || position == BEING_HELPED) {
+            return position;
+        }
+        int activeTas = Math.max(1, request.getSession().getTas().size());
+        double avgMinutes = averageHandlingMinutes(request.getSession().getId());
+        return (int) Math.ceil(position * avgMinutes / activeTas);
+    }
+
+    /** Average minutes a TA spent per resolved request in this session; a default until any exist. */
+    private double averageHandlingMinutes(Long sessionId) {
+        List<Long> durations = helpRequestRepository
+                .findBySessionIdAndStatus(sessionId, RequestStatus.RESOLVED).stream()
+                .filter(r -> r.getTimeClaimed() != null && r.getTimeResolved() != null)
+                .map(r -> Duration.between(r.getTimeClaimed(), r.getTimeResolved()).toMinutes())
+                .toList();
+        if (durations.isEmpty()) {
+            return DEFAULT_MINUTES_PER_REQUEST;
+        }
+        return durations.stream().mapToLong(Long::longValue).average()
+                .orElse(DEFAULT_MINUTES_PER_REQUEST);
     }
 
     private String normalizeCode(String joinCode) {

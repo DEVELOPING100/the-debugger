@@ -18,16 +18,16 @@
   <main class="container">
     <!-- Step 1: open a lab session with its join code -->
     <section id="join-card" class="card">
-      <h1>Open your lab queue</h1>
+      <h1>Find your lab</h1>
       <p class="muted">Type the join code of the lab you are TA-ing.</p>
       <form id="join-form" novalidate>
         <label for="join-code">Join code</label>
         <input id="join-code" type="text" autocomplete="off" autocapitalize="characters" maxlength="10" required>
-        <button class="btn-primary" type="submit">Open queue</button>
+        <button class="btn-primary" type="submit">Go to lab</button>
       </form>
     </section>
 
-    <!-- Session header with the "Help next" button (SCRUM-7) -->
+    <!-- Session header with "Help next" (SCRUM-7) and "Open/Close queue" (SCRUM-8) -->
     <section id="session-card" class="card hidden">
       <div class="row" style="justify-content: space-between; align-items: center;">
         <h2 id="session-title" style="margin: 0;"></h2>
@@ -39,6 +39,7 @@
       </div>
       <div class="row">
         <button type="button" id="claim-next" class="btn-primary">Help next student</button>
+        <button type="button" id="toggle-queue" class="btn-secondary"></button>
       </div>
       <button type="button" id="leave-session" class="btn-secondary" style="margin-top: 12px;">Change lab</button>
     </section>

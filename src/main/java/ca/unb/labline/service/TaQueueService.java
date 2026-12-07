@@ -16,24 +16,30 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A TA's actions on the queue of a lab session (SCRUM-7).
  * Allowed status changes:
- *   WAITING  -> CLAIMED   (claim the next request, oldest first)
+ *   WAITING  -> CLAIMED   (claim the next request in line)
  *   CLAIMED  -> RESOLVED  (only the TA who claimed it)
  *   CLAIMED  -> DEFERRED  (only the TA who claimed it)
  *   CLAIMED or DEFERRED -> WAITING  (return to queue; keeps its original place)
  *   WAITING, or CLAIMED by this TA -> RESOLVED  (one broadcast answer to a cluster, SCRUM-11)
  * Every status change is written to the audit log through AuditLogger.
+ * A TA can also open and close the session's queue (SCRUM-8) and move a
+ * waiting request up or down in line (SCRUM-47).
  */
 @Service
 public class TaQueueService {
 
     private static final Set<RequestStatus> OPEN_STATUSES =
             Set.of(RequestStatus.WAITING, RequestStatus.CLAIMED, RequestStatus.DEFERRED);
+    private static final Set<RequestStatus> WAITING_ONLY = Set.of(RequestStatus.WAITING);
+    private static final int UP = -1;   // one place nearer the front of the line
+    private static final int DOWN = 1;
 
     private static final String CLAIM_REASON = "Claimed by TA";
     private static final String RESOLVE_REASON = "Resolved by TA";
     private static final String DEFAULT_DEFER_REASON = "Deferred by TA";
     private static final String DEFAULT_RETURN_REASON = "Returned to queue by TA";
     private static final String BROADCAST_PREFIX = "Broadcast answer: ";
+    private static final String QUEUE_CLOSED_REASON = "Queue closed by TA; still in line";
 
     /** The answer is kept as the audit reason (VARCHAR 255), so it must fit with the prefix. */
     public static final int MAX_ANSWER_LENGTH = 230;
@@ -52,13 +58,13 @@ public class TaQueueService {
         this.auditLogger = auditLogger;
     }
 
-    /** The TA queue view: every open request, first come first served. */
+    /** The TA queue view: every open request, in line order. */
     @Transactional(readOnly = true)
     public List<HelpRequest> viewQueue(Long sessionId, String taEmail) {
         User ta = findUser(taEmail);
         requireStaffOf(findSession(sessionId), ta);
         return helpRequestRepository
-                .findBySessionIdAndStatusInOrderByTimeJoinedAsc(sessionId, OPEN_STATUSES);
+                .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(sessionId, OPEN_STATUSES);
     }
 
     @Transactional
@@ -66,7 +72,8 @@ public class TaQueueService {
         User ta = findUser(taEmail);
         requireStaffOf(findSession(sessionId), ta);
         HelpRequest next = helpRequestRepository
-                .findFirstBySessionIdAndStatusOrderByTimeJoinedAsc(sessionId, RequestStatus.WAITING)
+                .findFirstBySessionIdAndStatusOrderByQueueOrderAscIdAsc(
+                        sessionId, RequestStatus.WAITING)
                 .orElseThrow(() -> new RequestNotFoundException("No students are waiting"));
 
         next.markClaimed(ta);
@@ -125,6 +132,111 @@ public class TaQueueService {
         return cluster.stream()
                 .map(request -> resolveByBroadcast(request, ta, reason))
                 .toList();
+    }
+
+    /** SCRUM-8: students can submit requests again. */
+    @Transactional
+    public LabSession openQueue(Long sessionId, String taEmail) {
+        User ta = findUser(taEmail);
+        LabSession session = findSession(sessionId);
+        requireStaffOf(session, ta);
+        if (session.isQueueOpen()) {
+            throw new InvalidStatusChangeException("The queue is already open");
+        }
+
+        session.openQueue();
+        return labSessionRepository.save(session);
+    }
+
+    /**
+     * SCRUM-8: no new requests after this. Students already waiting keep their
+     * place so the TAs can still help them before the lab ends. Each of them gets
+     * an audit row (status unchanged) so the log shows when the queue closed.
+     */
+    @Transactional
+    public LabSession closeQueue(Long sessionId, String taEmail) {
+        User ta = findUser(taEmail);
+        LabSession session = findSession(sessionId);
+        requireStaffOf(session, ta);
+        if (!session.isQueueOpen()) {
+            throw new InvalidStatusChangeException("The queue is already closed");
+        }
+
+        session.closeQueue();
+        LabSession saved = labSessionRepository.save(session);
+        helpRequestRepository
+                .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(sessionId, WAITING_ONLY)
+                .forEach(request -> auditLogger.record(request, RequestStatus.WAITING,
+                        RequestStatus.WAITING, ta, QUEUE_CLOSED_REASON));
+        return saved;
+    }
+
+    /** SCRUM-47: any TA of the session may move a waiting student one place up. */
+    @Transactional
+    public HelpRequest moveUp(Long requestId, String taEmail) {
+        return move(requestId, taEmail, UP);
+    }
+
+    /** SCRUM-47: any TA of the session may move a waiting student one place down. */
+    @Transactional
+    public HelpRequest moveDown(Long requestId, String taEmail) {
+        return move(requestId, taEmail, DOWN);
+    }
+
+    /**
+     * Swaps the request with its neighbour in the waiting line. Only the moved
+     * request gets an audit row; the neighbour's status does not change.
+     */
+    private HelpRequest move(Long requestId, String taEmail, int step) {
+        User ta = findUser(taEmail);
+        HelpRequest request = findRequest(requestId);
+        requireStatus(request, RequestStatus.WAITING);
+        requireStaffOf(request.getSession(), ta);
+
+        List<HelpRequest> line = helpRequestRepository
+                .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(
+                        request.getSession().getId(), WAITING_ONLY);
+        int from = placeOf(request, line);
+        int to = from + step;
+        if (to < 0 || to >= line.size()) {
+            throw new InvalidRequestException(step == UP
+                    ? "This request is already first in line"
+                    : "This request is already last in line");
+        }
+
+        separateTies(line);
+        line.get(from).swapPlaceWith(line.get(to));
+        helpRequestRepository.saveAll(line);
+        auditLogger.record(request, RequestStatus.WAITING, RequestStatus.WAITING, ta,
+                "Moved by TA from place " + (from + 1) + " to " + (to + 1) + " in line");
+        return request;
+    }
+
+    /**
+     * Requests that joined at the same instant (e.g. seed data inserted together)
+     * share a queue_order, and swapping equal values would change nothing. This
+     * nudges each tie 1 microsecond (Postgres's precision) after the one before
+     * it, so the line keeps its order but every place is distinct.
+     */
+    private void separateTies(List<HelpRequest> line) {
+        for (int index = 1; index < line.size(); index++) {
+            HelpRequest before = line.get(index - 1);
+            HelpRequest current = line.get(index);
+            if (!current.getQueueOrder().isAfter(before.getQueueOrder())) {
+                current.placeAfter(before);
+            }
+        }
+    }
+
+    /** Index of the request in the line, matched by id. */
+    private int placeOf(HelpRequest request, List<HelpRequest> line) {
+        for (int index = 0; index < line.size(); index++) {
+            if (Objects.equals(line.get(index).getId(), request.getId())) {
+                return index;
+            }
+        }
+        throw new RequestNotFoundException(
+                "Request " + request.getId() + " is not in the waiting line");
     }
 
     private List<HelpRequest> findAnswerableRequests(Long sessionId, List<Long> requestIds, User ta) {

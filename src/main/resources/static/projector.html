@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LabLine – Projector</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .proj-title { font-size: 3rem; margin: 0 0 8px; }
+    .proj-counts { font-size: 2rem; margin: 0 0 24px; }
+    .proj-list { list-style: none; padding: 0; margin: 0; }
+    .proj-list li { font-size: 3rem; padding: 12px 0; border-bottom: 1px solid #8884; }
+    .proj-list .pos { display: inline-block; min-width: 4rem; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1 class="proj-title">Lab<span>Line</span> queue</h1>
+    <p id="proj-counts" class="proj-counts muted"></p>
+    <ol id="proj-list" class="proj-list"></ol>
+    <p id="proj-empty" class="proj-counts muted hidden">Nobody is waiting.</p>
+    <div id="message" class="message hidden" role="status"></div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/projector.js"></script>
+</body>
+</html>
