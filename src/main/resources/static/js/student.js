@@ -189,14 +189,19 @@
     if (myRequest.status === "CLAIMED") {
       el("position").textContent = "Now";
       el("position-label").textContent = "A TA is on the way to your seat.";
+      el("estimated-wait").textContent = "";
     } else if (myRequest.status === "DEFERRED") {
       el("position").textContent = "–";
       el("position-label").textContent = "A TA put your request on hold. They'll return it to the queue.";
+      el("estimated-wait").textContent = "";
     } else {
       el("position").textContent = "#" + myRequest.position;
       el("position-label").textContent = myRequest.position === 1
           ? "You're next."
           : "in line · " + myRequest.waitingCount + " waiting";
+      el("estimated-wait").textContent = myRequest.estimatedWaitMinutes != null
+          ? "About " + myRequest.estimatedWaitMinutes + " min"
+          : "";
     }
   }
 
