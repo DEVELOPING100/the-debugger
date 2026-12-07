@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ca.unb.labline.controller.dto.ProjectorResponse;
 
 /**
  * SCRUM-7: a TA works through a session's queue.
@@ -35,6 +36,14 @@ public class TaQueueController {
                 .toList();
     }
 
+        /** SCRUM-13: the queue for the projector, with no student details. */
+    @GetMapping("/sessions/{sessionId}/projector")
+    public ProjectorResponse projector(@PathVariable Long sessionId,
+            Authentication authentication) {
+        return ProjectorResponse.from(
+                taQueueService.viewQueue(sessionId, authentication.getName()));
+    }
+    
     @PostMapping("/sessions/{sessionId}/claim-next")
     public HelpRequestResponse claimNext(@PathVariable Long sessionId,
             Authentication authentication) {
