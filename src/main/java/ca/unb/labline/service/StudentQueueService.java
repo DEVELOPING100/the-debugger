@@ -64,7 +64,7 @@ public class StudentQueueService {
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() -> new UserNotFoundException("No account for " + studentEmail));
         List<HelpRequest> waitingLine = helpRequestRepository
-                .findBySessionIdAndStatusInOrderByTimeJoinedAsc(sessionId, WAITING_ONLY);
+                .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(sessionId, WAITING_ONLY);
         return helpRequestRepository
                 .findFirstBySessionIdAndStudentIdAndStatusIn(sessionId, student.getId(), OPEN_STATUSES)
                 .map(request -> toStatus(request, waitingLine));

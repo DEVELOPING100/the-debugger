@@ -1,5 +1,5 @@
 /* TA page: open a lab by its join code, work the queue (SCRUM-7),
-   open and close the queue (SCRUM-8),
+   open and close the queue (SCRUM-8), move students up or down in line (SCRUM-47),
    and answer similar questions all at once (SCRUM-10, SCRUM-11). */
 (() => {
   const REFRESH_MS = 2000;               // NFR2: refresh every 2 seconds
@@ -12,7 +12,7 @@
   const message = el("message");
   let session = null;   // SessionInfo from the server
   let joinCode = null;  // the code this lab was opened with, to re-read the session
-  let queue = [];       // open requests (HelpRequestResponse), oldest first
+  let queue = [];       // open requests (HelpRequestResponse), in line order
   let busy = false;     // true while an action runs, so a button can't send it twice
   let timer = null;
 
@@ -210,7 +210,21 @@
     if (request.status === "CLAIMED" || request.status === "DEFERRED") {
       return [returnButton];
     }
-    return [];
+    return moveButtons(request);
+  }
+
+  /** SCRUM-47: any TA may move a waiting student one place up or down in line. */
+  function moveButtons(request) {
+    const line = queue.filter((each) => each.status === "WAITING");
+    if (line.length < 2) { return []; }
+    const place = line.findIndex((each) => each.id === request.id);
+    const up = button("Move up", "btn-secondary",
+        requestAction(request, "move-up", "Moved " + request.seat + " up one place."));
+    const down = button("Move down", "btn-secondary",
+        requestAction(request, "move-down", "Moved " + request.seat + " down one place."));
+    up.disabled = busy || place === 0;
+    down.disabled = busy || place === line.length - 1;
+    return [up, down];
   }
 
   /** One group of similar questions with an "Answer all" box. */

@@ -18,6 +18,7 @@ import ca.unb.labline.controller.dto.ProjectorResponse;
 /**
  * SCRUM-7: a TA works through a session's queue.
  * SCRUM-8: a TA opens and closes the queue.
+ * SCRUM-47: a TA moves a waiting request up or down in line.
  * Under /api/ta, so SecurityConfig only lets TAs and instructors in.
  */
 @RestController
@@ -86,6 +87,16 @@ public class TaQueueController {
             Authentication authentication) {
         return HelpRequestResponse.from(
                 taQueueService.returnToQueue(id, authentication.getName(), reasonOf(body)));
+    }
+
+    @PostMapping("/requests/{id}/move-up")
+    public HelpRequestResponse moveUp(@PathVariable Long id, Authentication authentication) {
+        return HelpRequestResponse.from(taQueueService.moveUp(id, authentication.getName()));
+    }
+
+    @PostMapping("/requests/{id}/move-down")
+    public HelpRequestResponse moveDown(@PathVariable Long id, Authentication authentication) {
+        return HelpRequestResponse.from(taQueueService.moveDown(id, authentication.getName()));
     }
 
     private static String reasonOf(StatusChangeBody body) {

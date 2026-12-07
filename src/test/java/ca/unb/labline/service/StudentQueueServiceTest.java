@@ -93,7 +93,7 @@ class StudentQueueServiceTest {
         HelpRequest earlier = withId(new HelpRequest(session, other, debugging, "Loop", "A1"), 100L);
         HelpRequest mine = withId(new HelpRequest(session, me, debugging, "NPE", "B2"), 101L);
         givenLoggedIn();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(eq(20L), anyCollection()))
                 .thenReturn(List.of(earlier, mine));
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
                 .thenReturn(Optional.of(mine));
@@ -156,7 +156,7 @@ class StudentQueueServiceTest {
         HelpRequest mine = withId(new HelpRequest(session, me, debugging, "NPE", "B2"), 101L);
         mine.changeStatus(RequestStatus.CLAIMED);
         givenLoggedIn();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(eq(20L), anyCollection()))
                 .thenReturn(List.of());
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
                 .thenReturn(Optional.of(mine));
@@ -171,7 +171,7 @@ class StudentQueueServiceTest {
         HelpRequest mine = withId(new HelpRequest(session, me, debugging, "NPE", "B2"), 101L);
         mine.changeStatus(RequestStatus.DEFERRED);
         givenLoggedIn();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(eq(20L), anyCollection()))
                 .thenReturn(List.of());
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
                 .thenReturn(Optional.of(mine));
@@ -182,7 +182,7 @@ class StudentQueueServiceTest {
     @Test
     void noOpenRequestGivesEmptyResult() {
         givenLoggedIn();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(eq(20L), anyCollection()))
                 .thenReturn(List.of());
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(any(), any(), anyCollection()))
                 .thenReturn(Optional.empty());

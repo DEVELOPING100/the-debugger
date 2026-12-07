@@ -57,6 +57,7 @@ CREATE TABLE help_requests (
                 CHECK (status IN ('WAITING','CLAIMED','DEFERRED','RESOLVED','CANCELLED')),
   claimed_by    BIGINT       REFERENCES users(id),
   time_joined   TIMESTAMP    NOT NULL DEFAULT NOW(),
+  queue_order   TIMESTAMP    NOT NULL DEFAULT NOW(),  -- SCRUM-47: place in line; starts as time_joined
   time_claimed  TIMESTAMP,
   time_resolved TIMESTAMP,
   rating        INTEGER CHECK (rating BETWEEN 1 AND 5),

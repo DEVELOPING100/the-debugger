@@ -209,6 +209,42 @@ class TaPageFlowIntegrationTest {
         submit(lab, "tapage.d2@unb.ca", "Late question", "Row 8");
     }
 
+    @Test
+    void taMovesAStudentUpTheLine() throws Exception {
+        Lab lab = newLab("TAPG05");
+        long a = submit(lab, "tapage.e1@unb.ca", "Question A", "Row 1");
+        long b = submit(lab, "tapage.e2@unb.ca", "Question B", "Row 2");
+        long c = submit(lab, "tapage.e3@unb.ca", "Question C", "Row 3");
+
+        // Students can never reorder the line
+        mvc.perform(post("/api/ta/requests/" + c + "/move-up")
+                        .header("Authorization", basic("tapage.e3@unb.ca")))
+                .andExpect(status().isForbidden());
+
+        // C moves up past B: the line is now A, C, B
+        action(c, "move-up", TA).andExpect(jsonPath("$.status").value("WAITING"));
+        queue(lab, TA)
+                .andExpect(jsonPath("$[0].id").value((int) a))
+                .andExpect(jsonPath("$[1].id").value((int) c))
+                .andExpect(jsonPath("$[2].id").value((int) b));
+
+        // The student page shows C's new place
+        mvc.perform(get("/api/requests/mine").param("sessionId", lab.session().getId().toString())
+                        .header("Authorization", basic("tapage.e3@unb.ca")))
+                .andExpect(jsonPath("$.position").value(2));
+
+        // A moves down past C, so "Help next" now takes C
+        action(a, "move-down", OTHER_TA);
+        claimNext(lab, TA).andExpect(jsonPath("$.id").value((int) c));
+
+        // The first in line can't move up; every move was audited
+        mvc.perform(post("/api/ta/requests/" + a + "/move-up").header("Authorization", basic(TA)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("This request is already first in line"));
+        List<AuditLog> history = auditLogRepository.findByRequestIdOrderByChangedAtAsc(c);
+        assertEquals("Moved by TA from place 3 to 2 in line", history.get(0).getReason());
+    }
+
     // ---- helpers: each one is one call the TA page makes ----
 
     private record Lab(LabSession session, Category category) {
