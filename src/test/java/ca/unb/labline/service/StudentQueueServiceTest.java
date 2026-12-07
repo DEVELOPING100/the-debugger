@@ -97,12 +97,58 @@ class StudentQueueServiceTest {
                 .thenReturn(List.of(earlier, mine));
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
                 .thenReturn(Optional.of(mine));
+        when(helpRequestRepository.findBySessionIdAndStatus(20L, RequestStatus.RESOLVED))
+                .thenReturn(List.of());
 
         MyRequestStatus status = service.myOpenRequest(20L, ME).orElseThrow();
 
         assertEquals(2, status.position());
         assertEquals(2, status.waitingCount());
         assertEquals(RequestStatus.WAITING, status.status());
+    }
+
+    @Test
+    void estimatedWaitUsesDefaultMinutesWhenNothingResolvedYet() {
+        // 1 TA on the session (set up in setUp); nothing resolved yet, so the
+        // 5-minute-per-request default applies: position 2 -> 10 minutes.
+        User other = withId(new User("other@unb.ca", "Other", "HASH"), 2L);
+        HelpRequest earlier = withId(new HelpRequest(session, other, debugging, "Loop", "A1"), 100L);
+        HelpRequest mine = withId(new HelpRequest(session, me, debugging, "NPE", "B2"), 101L);
+        session.assignTa(withId(new User("ta@unb.ca", "A TA", "HASH"), 5L));
+        givenLoggedIn();
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+                .thenReturn(List.of(earlier, mine));
+        when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
+                .thenReturn(Optional.of(mine));
+        when(helpRequestRepository.findBySessionIdAndStatus(20L, RequestStatus.RESOLVED))
+                .thenReturn(List.of());
+
+        MyRequestStatus status = service.myOpenRequest(20L, ME).orElseThrow();
+
+        assertEquals(10, status.estimatedWaitMinutes());
+    }
+
+    @Test
+    void estimatedWaitUsesPastResolvedRequestsWhenAvailable() {
+        // One past request took 8 minutes to resolve; with 1 TA and position 1,
+        // the estimate should be 8 minutes, not the 5-minute default.
+        HelpRequest mine = withId(new HelpRequest(session, me, debugging, "NPE", "B2"), 101L);
+        HelpRequest resolved = withId(new HelpRequest(session, me, debugging, "Old", "A1"), 102L);
+        resolved.markClaimed(withId(new User("ta@unb.ca", "A TA", "HASH"), 5L));
+        ReflectionTestUtils.setField(resolved, "timeClaimed", LocalDateTime.now().minusMinutes(8));
+        resolved.markResolved();
+        session.assignTa(withId(new User("ta@unb.ca", "A TA", "HASH"), 5L));
+        givenLoggedIn();
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+                .thenReturn(List.of(mine));
+        when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
+                .thenReturn(Optional.of(mine));
+        when(helpRequestRepository.findBySessionIdAndStatus(20L, RequestStatus.RESOLVED))
+                .thenReturn(List.of(resolved));
+
+        MyRequestStatus status = service.myOpenRequest(20L, ME).orElseThrow();
+
+        assertEquals(8, status.estimatedWaitMinutes());
     }
 
     @Test
