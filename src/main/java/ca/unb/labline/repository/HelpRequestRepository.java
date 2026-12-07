@@ -32,4 +32,8 @@ public interface HelpRequestRepository extends JpaRepository<HelpRequest, Long> 
      
     /** Past resolved requests for a session (SCRUM-6: used to estimate wait time). */
     List<HelpRequest> findBySessionIdAndStatus(Long sessionId, RequestStatus status);
+
+    /** Every request ever made in any offering of a course code, e.g. CS2043 (SCRUM-16 trends). */
+    List<HelpRequest> findBySession_Course_CodeAndStatusNot(
+            String courseCode, RequestStatus status);
 }

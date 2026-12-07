@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LabLine – Topic trends</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="trends-page">
+  <header class="topbar">
+    <div class="brand">Lab<span>Line</span></div>
+    <div class="row">
+      <span id="user-name" class="muted"></span>
+      <button type="button" id="logout" class="btn-secondary">Log out</button>
+    </div>
+  </header>
+  <main class="container">
+    <!-- SCRUM-16: Topic Deficiency Trend matrix -->
+    <section class="card">
+      <h1 id="course-title" style="margin: 0 0 8px;">Topic trends</h1>
+      <p class="muted" style="margin: 0;">
+        Each cell is the share of that term's help requests about the topic.
+        Darker = more students struggled with it.
+      </p>
+    </section>
+    <section class="card">
+      <h2>Topics by term</h2>
+      <div class="trend-scroll">
+        <table id="trend-table" class="trend-table hidden">
+          <thead><tr id="trend-head"></tr></thead>
+          <tbody id="trend-body"></tbody>
+        </table>
+      </div>
+      <p id="no-trends" class="muted hidden">No help requests for this course yet.</p>
+      <p class="muted"><span class="chip RECURRING">Recurring</span>
+        = one of the top 3 topics in at least two terms.</p>
+    </section>
+    <div id="message" class="message hidden" role="status"></div>
+  </main>
+  <script src="js/api.js"></script>
+  <script src="js/trends.js"></script>
+</body>
+</html>
