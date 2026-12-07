@@ -1,6 +1,7 @@
 package ca.unb.labline.controller;
 
 import ca.unb.labline.exception.DuplicateOpenRequestException;
+import ca.unb.labline.service.InstructorActionNotAllowedException;
 import ca.unb.labline.service.InvalidRequestException;
 import ca.unb.labline.service.InvalidStatusChangeException;
 import ca.unb.labline.service.NotRequestOwnerException;
@@ -33,7 +34,8 @@ public class ApiExceptionHandler {
         return error(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler({NotRequestOwnerException.class, TaActionNotAllowedException.class})
+    @ExceptionHandler({NotRequestOwnerException.class, TaActionNotAllowedException.class,
+            InstructorActionNotAllowedException.class})
     public ResponseEntity<Map<String, String>> handleForbidden(RuntimeException e) {
         return error(HttpStatus.FORBIDDEN, e.getMessage());
     }
