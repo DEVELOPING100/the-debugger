@@ -258,3 +258,14 @@ button { border-radius: 4px; }
   body.ta-page #queue-card { grid-column: 1; }
   body.ta-page #groups-card { grid-column: 2; }
 }
+
+/* Topic trends matrix (SCRUM-16) */
+.trend-scroll { overflow-x: auto; }
+.trend-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.trend-table th, .trend-table td { border: 1px solid var(--border); padding: 8px 10px; }
+.trend-table thead th { text-align: center; white-space: nowrap; }
+.trend-table tbody th { text-align: left; font-weight: 600; }
+.trend-table td { text-align: center; color: var(--text); }
+.trend-table .chip { margin-left: 8px; }
+.chip.RECURRING { color: var(--danger); }
+body.trends-page .container { max-width: 900px; }   /* room for one column per term */
