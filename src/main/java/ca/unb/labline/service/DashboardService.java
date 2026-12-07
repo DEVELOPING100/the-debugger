@@ -37,7 +37,7 @@ public class DashboardService {
         LabSession session = labSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NoSuchElementException("Session not found: " + sessionId));
         List<HelpRequest> requests = helpRequestRepository
-                .findBySessionIdAndStatusInOrderByTimeJoinedAsc(
+                .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(
                         sessionId, List.of(RequestStatus.values()));
         return build(session.getName(), requests);
     }

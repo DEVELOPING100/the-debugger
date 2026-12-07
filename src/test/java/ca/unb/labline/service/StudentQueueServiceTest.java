@@ -116,7 +116,7 @@ class StudentQueueServiceTest {
         HelpRequest mine = withId(new HelpRequest(session, me, debugging, "NPE", "B2"), 101L);
         session.assignTa(withId(new User("ta@unb.ca", "A TA", "HASH"), 5L));
         givenLoggedIn();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(eq(20L), anyCollection()))
                 .thenReturn(List.of(earlier, mine));
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
                 .thenReturn(Optional.of(mine));
@@ -139,7 +139,7 @@ class StudentQueueServiceTest {
         resolved.markResolved();
         session.assignTa(withId(new User("ta@unb.ca", "A TA", "HASH"), 5L));
         givenLoggedIn();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(eq(20L), anyCollection()))
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(eq(20L), anyCollection()))
                 .thenReturn(List.of(mine));
         when(helpRequestRepository.findFirstBySessionIdAndStudentIdAndStatusIn(eq(20L), eq(1L), anyCollection()))
                 .thenReturn(Optional.of(mine));
