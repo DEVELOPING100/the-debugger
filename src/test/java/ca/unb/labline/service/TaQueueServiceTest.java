@@ -1,9 +1,11 @@
 package ca.unb.labline.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -23,6 +25,7 @@ import ca.unb.labline.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +33,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** SCRUM-7 unit tests. All repositories and the AuditLogger are mocks. */
+/** SCRUM-7, SCRUM-8 and SCRUM-11 unit tests. All repositories and the AuditLogger are mocks. */
 @ExtendWith(MockitoExtension.class)
 class TaQueueServiceTest {
 
@@ -328,6 +331,75 @@ class TaQueueServiceTest {
         verifyNothingAudited();
     }
 
+    // ---- open and close the queue (SCRUM-8) ----
+
+    @Test
+    void taOpensAClosedQueueAndItIsSaved() {
+        givenLoggedIn(ta);
+        givenSessionExists();
+        givenSessionSaveReturnsSession();
+
+        LabSession opened = service.openQueue(SESSION_ID, ta.getEmail());
+
+        assertTrue(opened.isQueueOpen());
+        verify(labSessionRepository).save(session);
+    }
+
+    @Test
+    void openingAnOpenQueueIsRejected() {
+        session.openQueue();
+        givenLoggedIn(ta);
+        givenSessionExists();
+
+        assertThrows(InvalidStatusChangeException.class,
+                () -> service.openQueue(SESSION_ID, ta.getEmail()));
+        verify(labSessionRepository, never()).save(any());
+    }
+
+    @Test
+    void closingKeepsWaitingStudentsInLineAndAuditsEachOne() {
+        session.openQueue();
+        givenLoggedIn(ta);
+        givenSessionExists();
+        givenSessionSaveReturnsSession();
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(
+                SESSION_ID, Set.of(RequestStatus.WAITING))).thenReturn(List.of(request));
+
+        LabSession closed = service.closeQueue(SESSION_ID, ta.getEmail());
+
+        assertFalse(closed.isQueueOpen());
+        assertEquals(RequestStatus.WAITING, request.getStatus());
+        verify(helpRequestRepository, never()).save(any());
+        verify(auditLogger).record(request, RequestStatus.WAITING, RequestStatus.WAITING,
+                ta, "Queue closed by TA; still in line");
+    }
+
+    @Test
+    void closingAClosedQueueIsRejectedAndNothingIsAudited() {
+        givenLoggedIn(ta);
+        givenSessionExists();
+
+        assertThrows(InvalidStatusChangeException.class,
+                () -> service.closeQueue(SESSION_ID, ta.getEmail()));
+        verify(labSessionRepository, never()).save(any());
+        verifyNothingAudited();
+    }
+
+    @Test
+    void studentCannotOpenOrCloseTheQueue() {
+        givenLoggedIn(student);
+        givenSessionExists();
+
+        assertThrows(TaActionNotAllowedException.class,
+                () -> service.openQueue(SESSION_ID, student.getEmail()));
+        session.openQueue();
+        assertThrows(TaActionNotAllowedException.class,
+                () -> service.closeQueue(SESSION_ID, student.getEmail()));
+        assertTrue(session.isQueueOpen());
+        verify(labSessionRepository, never()).save(any());
+        verifyNothingAudited();
+    }
+
     // ---- helpers ----
 
     private void givenLoggedIn(User user) {
@@ -336,6 +408,10 @@ class TaQueueServiceTest {
 
     private void givenSessionExists() {
         when(labSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+    }
+
+    private void givenSessionSaveReturnsSession() {
+        when(labSessionRepository.save(session)).thenReturn(session);
     }
 
     private void givenRequestExists() {

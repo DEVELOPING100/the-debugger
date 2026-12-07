@@ -1,6 +1,7 @@
 package ca.unb.labline.controller;
 
 import ca.unb.labline.controller.dto.HelpRequestResponse;
+import ca.unb.labline.controller.dto.QueueStateResponse;
 import ca.unb.labline.controller.dto.StatusChangeBody;
 import ca.unb.labline.service.TaQueueService;
 import jakarta.validation.Valid;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * SCRUM-7: a TA works through a session's queue.
+ * SCRUM-8: a TA opens and closes the queue.
  * Under /api/ta, so SecurityConfig only lets TAs and instructors in.
  */
 @RestController
@@ -40,6 +42,20 @@ public class TaQueueController {
             Authentication authentication) {
         return HelpRequestResponse.from(
                 taQueueService.claimNext(sessionId, authentication.getName()));
+    }
+
+    @PostMapping("/sessions/{sessionId}/open")
+    public QueueStateResponse openQueue(@PathVariable Long sessionId,
+            Authentication authentication) {
+        return QueueStateResponse.from(
+                taQueueService.openQueue(sessionId, authentication.getName()));
+    }
+
+    @PostMapping("/sessions/{sessionId}/close")
+    public QueueStateResponse closeQueue(@PathVariable Long sessionId,
+            Authentication authentication) {
+        return QueueStateResponse.from(
+                taQueueService.closeQueue(sessionId, authentication.getName()));
     }
 
     @PostMapping("/requests/{id}/resolve")
