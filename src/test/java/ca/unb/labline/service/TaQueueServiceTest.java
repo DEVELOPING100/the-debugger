@@ -33,7 +33,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** SCRUM-7, SCRUM-8 and SCRUM-11 unit tests. All repositories and the AuditLogger are mocks. */
+/** SCRUM-7, 8, 11 and 47 unit tests. All repositories and the AuditLogger are mocks. */
 @ExtendWith(MockitoExtension.class)
 class TaQueueServiceTest {
 
@@ -89,7 +89,7 @@ class TaQueueServiceTest {
     void taClaimsOldestWaitingRequestAndItIsAudited() {
         givenLoggedIn(ta);
         givenSessionExists();
-        when(helpRequestRepository.findFirstBySessionIdAndStatusOrderByTimeJoinedAsc(
+        when(helpRequestRepository.findFirstBySessionIdAndStatusOrderByQueueOrderAscIdAsc(
                 SESSION_ID, RequestStatus.WAITING)).thenReturn(Optional.of(request));
         givenSaveReturnsRequest();
 
@@ -106,7 +106,7 @@ class TaQueueServiceTest {
     void claimNextOnEmptyQueueIsReportedAndNothingIsAudited() {
         givenLoggedIn(ta);
         givenSessionExists();
-        when(helpRequestRepository.findFirstBySessionIdAndStatusOrderByTimeJoinedAsc(
+        when(helpRequestRepository.findFirstBySessionIdAndStatusOrderByQueueOrderAscIdAsc(
                 SESSION_ID, RequestStatus.WAITING)).thenReturn(Optional.empty());
 
         assertThrows(RequestNotFoundException.class,
@@ -241,7 +241,7 @@ class TaQueueServiceTest {
     void taSeesOpenRequestsOfTheSession() {
         givenLoggedIn(ta);
         givenSessionExists();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(
                 eq(SESSION_ID), any())).thenReturn(List.of(request));
 
         List<HelpRequest> queue = service.viewQueue(SESSION_ID, ta.getEmail());
@@ -362,7 +362,7 @@ class TaQueueServiceTest {
         givenLoggedIn(ta);
         givenSessionExists();
         givenSessionSaveReturnsSession();
-        when(helpRequestRepository.findBySessionIdAndStatusInOrderByTimeJoinedAsc(
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(
                 SESSION_ID, Set.of(RequestStatus.WAITING))).thenReturn(List.of(request));
 
         LabSession closed = service.closeQueue(SESSION_ID, ta.getEmail());
@@ -397,6 +397,104 @@ class TaQueueServiceTest {
                 () -> service.closeQueue(SESSION_ID, student.getEmail()));
         assertTrue(session.isQueueOpen());
         verify(labSessionRepository, never()).save(any());
+        verifyNothingAudited();
+    }
+
+    // ---- move up or down in line (SCRUM-47) ----
+
+    @Test
+    void taMovesARequestUpAndItIsAudited() {
+        HelpRequest first = inLine(anotherRequest(101L, session), 1);
+        inLine(request, 2);
+        givenLoggedIn(ta);
+        givenRequestExists();
+        givenWaitingLine(first, request);
+
+        HelpRequest moved = service.moveUp(REQUEST_ID, ta.getEmail());
+
+        assertTrue(moved.getQueueOrder().isBefore(first.getQueueOrder()));
+        assertEquals(RequestStatus.WAITING, moved.getStatus());
+        verify(helpRequestRepository).saveAll(List.of(first, request));
+        verify(auditLogger).record(request, RequestStatus.WAITING, RequestStatus.WAITING,
+                ta, "Moved by TA from place 2 to 1 in line");
+    }
+
+    @Test
+    void taMovesARequestDownAndItIsAudited() {
+        inLine(request, 1);
+        HelpRequest second = inLine(anotherRequest(102L, session), 2);
+        givenLoggedIn(otherTa);
+        givenRequestExists();
+        givenWaitingLine(request, second);
+
+        HelpRequest moved = service.moveDown(REQUEST_ID, otherTa.getEmail());
+
+        assertTrue(moved.getQueueOrder().isAfter(second.getQueueOrder()));
+        verify(auditLogger).record(request, RequestStatus.WAITING, RequestStatus.WAITING,
+                otherTa, "Moved by TA from place 1 to 2 in line");
+    }
+
+    @Test
+    void requestsThatJoinedTogetherCanStillBeMoved() {
+        HelpRequest first = inLine(anotherRequest(101L, session), 1);
+        HelpRequest second = inLine(anotherRequest(102L, session), 1);
+        inLine(request, 1); // all three share one place, like seed data
+        givenLoggedIn(ta);
+        givenRequestExists();
+        givenWaitingLine(first, second, request);
+
+        HelpRequest moved = service.moveUp(REQUEST_ID, ta.getEmail());
+
+        // The line is now first, request, second, with every place distinct
+        assertTrue(first.getQueueOrder().isBefore(moved.getQueueOrder()));
+        assertTrue(moved.getQueueOrder().isBefore(second.getQueueOrder()));
+    }
+
+    @Test
+    void firstInLineCannotMoveUp() {
+        inLine(request, 1);
+        givenLoggedIn(ta);
+        givenRequestExists();
+        givenWaitingLine(request, inLine(anotherRequest(102L, session), 2));
+
+        assertThrows(InvalidRequestException.class,
+                () -> service.moveUp(REQUEST_ID, ta.getEmail()));
+        verify(helpRequestRepository, never()).saveAll(any());
+        verifyNothingAudited();
+    }
+
+    @Test
+    void lastInLineCannotMoveDown() {
+        HelpRequest first = inLine(anotherRequest(101L, session), 1);
+        inLine(request, 2);
+        givenLoggedIn(ta);
+        givenRequestExists();
+        givenWaitingLine(first, request);
+
+        assertThrows(InvalidRequestException.class,
+                () -> service.moveDown(REQUEST_ID, ta.getEmail()));
+        verifyNothingAudited();
+    }
+
+    @Test
+    void onlyWaitingRequestsCanBeMoved() {
+        givenClaimedBy(ta);
+        givenLoggedIn(ta);
+        givenRequestExists();
+
+        assertThrows(InvalidStatusChangeException.class,
+                () -> service.moveUp(REQUEST_ID, ta.getEmail()));
+        verifyNothingAudited();
+    }
+
+    @Test
+    void studentCannotMoveRequests() {
+        givenLoggedIn(student);
+        givenRequestExists();
+
+        assertThrows(TaActionNotAllowedException.class,
+                () -> service.moveUp(REQUEST_ID, student.getEmail()));
+        verify(helpRequestRepository, never()).saveAll(any());
         verifyNothingAudited();
     }
 
@@ -443,6 +541,18 @@ class TaQueueServiceTest {
         User otherStudent = withId(new User("student" + id + "@unb.ca", "Student " + id, "HASH"), id);
         return withId(new HelpRequest(inSession, otherStudent, request.getCategory(),
                 "My object is null when I call getName()", "Row 5 Seat 1"), id);
+    }
+
+    private void givenWaitingLine(HelpRequest... line) {
+        when(helpRequestRepository.findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(
+                SESSION_ID, Set.of(RequestStatus.WAITING))).thenReturn(List.of(line));
+    }
+
+    /** Requests made in one test share a join time, so each gets its own place in line. */
+    private static HelpRequest inLine(HelpRequest request, int place) {
+        ReflectionTestUtils.setField(request, "queueOrder",
+                LocalDateTime.of(2026, 12, 1, 14, 0).plusMinutes(place));
+        return request;
     }
 
     private void verifyNothingAudited() {

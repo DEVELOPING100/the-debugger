@@ -9,12 +9,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface HelpRequestRepository extends JpaRepository<HelpRequest, Long> {
 
-    /** The queue for a session in first-come, first-served order. */
-    List<HelpRequest> findBySessionIdAndStatusInOrderByTimeJoinedAsc(
+    /** The queue for a session in line order (first come, first served unless a TA moved someone). */
+    List<HelpRequest> findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(
             Long sessionId, Collection<RequestStatus> statuses);
 
-    /** The oldest request with this status (the next one a TA should take). */
-    Optional<HelpRequest> findFirstBySessionIdAndStatusOrderByTimeJoinedAsc(
+    /** The first request in line with this status (the next one a TA should take). */
+    Optional<HelpRequest> findFirstBySessionIdAndStatusOrderByQueueOrderAscIdAsc(
             Long sessionId, RequestStatus status);
 
     /** True if the student already has an open request in this session. */

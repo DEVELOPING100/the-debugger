@@ -56,6 +56,14 @@ public class HelpRequest {
     @Column(name = "time_joined", nullable = false)
     private LocalDateTime timeJoined;
 
+    /**
+     * SCRUM-47: where the request sits in line; the queue is sorted by this.
+     * It starts as the join time, so the line is first come, first served,
+     * and a TA moving a request swaps it with its neighbour's.
+     */
+    @Column(name = "queue_order", nullable = false)
+    private LocalDateTime queueOrder;
+
     @Column(name = "time_claimed")
     private LocalDateTime timeClaimed;
 
@@ -84,6 +92,7 @@ public class HelpRequest {
         this.seat = seat;
         this.status = RequestStatus.WAITING;
         this.timeJoined = LocalDateTime.now();
+        this.queueOrder = timeJoined;
     }
 
     public Long getId() {
@@ -120,6 +129,10 @@ public class HelpRequest {
 
     public LocalDateTime getTimeJoined() {
         return timeJoined;
+    }
+
+    public LocalDateTime getQueueOrder() {
+        return queueOrder;
     }
 
     public LocalDateTime getTimeClaimed() {
@@ -183,6 +196,18 @@ public class HelpRequest {
     public boolean isClaimedBy(User ta) {
         return claimedBy != null && ta != null
                 && Objects.equals(claimedBy.getId(), ta.getId());
+    }
+
+    /** Trades places in line with another request (SCRUM-47); the service picks the neighbour. */
+    public void swapPlaceWith(HelpRequest other) {
+        LocalDateTime mine = this.queueOrder;
+        this.queueOrder = other.queueOrder;
+        other.queueOrder = mine;
+    }
+
+    /** Puts this request 1 microsecond behind another, to break a tie in line (SCRUM-47). */
+    public void placeAfter(HelpRequest other) {
+        this.queueOrder = other.queueOrder.plusNanos(1_000);
     }
 
     /** Records the student's rating; the service checks the rules first. */
