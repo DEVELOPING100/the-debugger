@@ -165,6 +165,12 @@
     el("toggle-queue").className = session.queueOpen ? "btn-secondary" : "btn-primary";
     el("toggle-queue").disabled = busy;
 
+    el("projector-link").href = "projector.html?session=" + session.id;
+    el("projector-link").classList.remove("hidden");
+    const canSeeDashboard = user.role === "INSTRUCTOR" || user.role === "ADMIN";
+    el("dashboard-link").href = "dashboard.html?session=" + session.id;
+    el("dashboard-link").classList.toggle("hidden", !canSeeDashboard);
+
     const waiting = queue.filter((request) => request.status === "WAITING").length;
     el("waiting-count").textContent = waiting;
     el("claim-next").disabled = busy || waiting === 0;
