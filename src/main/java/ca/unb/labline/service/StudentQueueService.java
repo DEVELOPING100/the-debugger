@@ -70,6 +70,18 @@ public class StudentQueueService {
                 .map(request -> toStatus(request, waitingLine));
     }
 
+ @Transactional(readOnly = true)
+    public Optional<RateableRequest> myRateableRequest(Long sessionId, String studentEmail) {
+        User student = userRepository.findByEmail(studentEmail)
+                .orElseThrow(() -> new UserNotFoundException("No account for " + studentEmail));
+        return helpRequestRepository
+                .findFirstBySessionIdAndStudentIdAndStatusAndRatingIsNullOrderByTimeJoinedDesc(
+                        sessionId, student.getId(), RequestStatus.RESOLVED)
+                .map(request -> new RateableRequest(request.getId(),
+                        request.getCategory().getName(), request.getDescription()));
+    }
+
+
     private MyRequestStatus toStatus(HelpRequest request, List<HelpRequest> waitingLine) {
         Integer position = positionOf(request, waitingLine);
         return new MyRequestStatus(request.getId(), request.getStatus(),

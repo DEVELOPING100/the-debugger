@@ -25,6 +25,11 @@ public interface HelpRequestRepository extends JpaRepository<HelpRequest, Long> 
     Optional<HelpRequest> findFirstBySessionIdAndStudentIdAndStatusIn(
             Long sessionId, Long studentId, Collection<RequestStatus> statuses);
 
+               /** The student's most recent resolved request that they haven't rated yet (SCRUM-14). */
+    Optional<HelpRequest> findFirstBySessionIdAndStudentIdAndStatusAndRatingIsNullOrderByTimeJoinedDesc(
+            Long sessionId, Long studentId, RequestStatus status);
+
+     
     /** Past resolved requests for a session (SCRUM-6: used to estimate wait time). */
     List<HelpRequest> findBySessionIdAndStatus(Long sessionId, RequestStatus status);
 }

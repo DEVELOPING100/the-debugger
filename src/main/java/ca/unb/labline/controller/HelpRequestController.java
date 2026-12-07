@@ -1,5 +1,6 @@
 package ca.unb.labline.controller;
 
+import ca.unb.labline.service.RateableRequest;
 import ca.unb.labline.controller.dto.RateRequestBody;
 import ca.unb.labline.controller.dto.EditRequestBody;
 import ca.unb.labline.controller.dto.HelpRequestResponse;
@@ -60,6 +61,17 @@ public class HelpRequestController {
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
+
+
+    /** 200 with the resolved request I can still rate, or 204 if there is none. */
+    @GetMapping("/mine/rateable")
+    public ResponseEntity<RateableRequest> rateable(@RequestParam Long sessionId,
+            Authentication authentication) {
+        return studentQueueService.myRateableRequest(sessionId, authentication.getName())
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
 
     @PutMapping("/{id}")
     public HelpRequestResponse edit(@PathVariable Long id,
