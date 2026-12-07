@@ -1,5 +1,6 @@
 package ca.unb.labline.controller;
 
+import ca.unb.labline.controller.dto.RateRequestBody;
 import ca.unb.labline.controller.dto.EditRequestBody;
 import ca.unb.labline.controller.dto.HelpRequestResponse;
 import ca.unb.labline.controller.dto.SubmitRequestBody;
@@ -72,4 +73,13 @@ public class HelpRequestController {
         return HelpRequestResponse.from(
                 helpRequestService.cancelRequest(id, authentication.getName()));
     }
+
+    @PostMapping("/{id}/rating")
+    public HelpRequestResponse rate(@PathVariable Long id,
+            @Valid @RequestBody RateRequestBody body, Authentication authentication) {
+        Long studentId = accountService.getByEmail(authentication.getName()).getId();
+        return HelpRequestResponse.from(
+                helpRequestService.rateRequest(id, studentId, body.rating(), body.comment()));
+    }
+
 }
