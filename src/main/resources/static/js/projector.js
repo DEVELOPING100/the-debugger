@@ -1,7 +1,7 @@
 /* Projector mode (SCRUM-13): live queue in big text, no student names. */
 (() => {
   const REFRESH_MS = 2000;
-  const user = LabLine.requireLogin(["TA", "ADMIN"]);
+  const user = LabLine.requireLogin(["TA", "INSTRUCTOR"]);
   if (!user) { return; }
 
   const el = (id) => document.getElementById(id);
