@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import ca.unb.labline.controller.dto.CourseSummary;
+import ca.unb.labline.controller.dto.LabSessionResponse;
 import ca.unb.labline.model.Course;
 import ca.unb.labline.model.LabSession;
 import ca.unb.labline.model.Role;
@@ -15,6 +17,7 @@ import ca.unb.labline.repository.CourseRepository;
 import ca.unb.labline.repository.LabSessionRepository;
 import ca.unb.labline.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,6 +161,54 @@ class InstructorSessionServiceTest {
 
         assertThrows(InstructorActionNotAllowedException.class,
                 () -> service.assignTa(20L, OTHER_INSTRUCTOR_EMAIL, TA_EMAIL));
+    }
+
+    // ---- the instructor page's lists ----
+
+    @Test
+    void instructorSeesOnlyTheirOwnCourses() {
+        when(userRepository.findByEmail(INSTRUCTOR_EMAIL)).thenReturn(Optional.of(instructor));
+        when(courseRepository.findByInstructorIdOrderByCodeAsc(1L)).thenReturn(List.of(course));
+
+        List<CourseSummary> courses = service.myCourses(INSTRUCTOR_EMAIL);
+
+        assertEquals(List.of(new CourseSummary(10L, "CS2043", "Software Engineering I")), courses);
+    }
+
+    @Test
+    void adminSeesEveryCourse() {
+        Course other = withId(new Course("CS1073", "Intro to Programming", otherInstructor), 11L);
+        when(userRepository.findByEmail(ADMIN_EMAIL)).thenReturn(Optional.of(admin));
+        when(courseRepository.findAllByOrderByCodeAsc()).thenReturn(List.of(other, course));
+
+        assertEquals(2, service.myCourses(ADMIN_EMAIL).size());
+    }
+
+    @Test
+    void courseInstructorSeesTheCoursesLabsWithJoinCodes() {
+        LabSession session = withId(new LabSession(course, "Lab 7", "ITC 243",
+                LocalDateTime.now(), LocalDateTime.now().plusHours(2), "ABC123"), 20L);
+        session.assignTa(ta);
+        when(userRepository.findByEmail(INSTRUCTOR_EMAIL)).thenReturn(Optional.of(instructor));
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+        when(labSessionRepository.findByCourseIdOrderByStartTimeDesc(10L))
+                .thenReturn(List.of(session));
+
+        List<LabSessionResponse> labs = service.sessionsFor(10L, INSTRUCTOR_EMAIL);
+
+        assertEquals(1, labs.size());
+        assertEquals("ABC123", labs.get(0).joinCode());
+        assertEquals(1, labs.get(0).taCount());
+    }
+
+    @Test
+    void someoneElsesInstructorCannotListTheCoursesLabs() {
+        when(userRepository.findByEmail(OTHER_INSTRUCTOR_EMAIL))
+                .thenReturn(Optional.of(otherInstructor));
+        when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
+
+        assertThrows(InstructorActionNotAllowedException.class,
+                () -> service.sessionsFor(10L, OTHER_INSTRUCTOR_EMAIL));
     }
 
     /** Entities only get ids from the database, so tests set them directly. */

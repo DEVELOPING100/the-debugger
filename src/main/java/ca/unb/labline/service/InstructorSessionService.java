@@ -1,5 +1,7 @@
 package ca.unb.labline.service;
 
+import ca.unb.labline.controller.dto.CourseSummary;
+import ca.unb.labline.controller.dto.LabSessionResponse;
 import ca.unb.labline.model.Course;
 import ca.unb.labline.model.LabSession;
 import ca.unb.labline.model.Role;
@@ -9,6 +11,7 @@ import ca.unb.labline.repository.LabSessionRepository;
 import ca.unb.labline.repository.UserRepository;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -19,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * assigns TAs to them. Only the course's own instructor, or an administrator,
  * may do either. The join code is generated here so every session gets a
  * fresh, unique one without the instructor having to think of it.
+ * The instructor page also lists the instructor's courses and each course's labs.
  */
 @Service
 public class InstructorSessionService {
@@ -37,6 +41,30 @@ public class InstructorSessionService {
         this.courseRepository = courseRepository;
         this.labSessionRepository = labSessionRepository;
         this.userRepository = userRepository;
+    }
+
+    /** The courses this instructor teaches; an administrator sees every course. */
+    @Transactional(readOnly = true)
+    public List<CourseSummary> myCourses(String instructorEmail) {
+        User user = findUser(instructorEmail);
+        List<Course> courses = user.getRole() == Role.ADMIN
+                ? courseRepository.findAllByOrderByCodeAsc()
+                : courseRepository.findByInstructorIdOrderByCodeAsc(user.getId());
+        return courses.stream().map(CourseSummary::from).toList();
+    }
+
+    /**
+     * A course's labs, newest first. Built into responses here, inside the
+     * transaction, because each one counts its TAs (a lazily loaded list).
+     */
+    @Transactional(readOnly = true)
+    public List<LabSessionResponse> sessionsFor(Long courseId, String instructorEmail) {
+        User instructor = findUser(instructorEmail);
+        Course course = findCourse(courseId);
+        requireInstructorOf(course, instructor);
+        return labSessionRepository.findByCourseIdOrderByStartTimeDesc(courseId).stream()
+                .map(LabSessionResponse::from)
+                .toList();
     }
 
     @Transactional

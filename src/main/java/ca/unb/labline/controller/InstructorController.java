@@ -1,11 +1,14 @@
 package ca.unb.labline.controller;
 
 import ca.unb.labline.controller.dto.AssignTaRequest;
+import ca.unb.labline.controller.dto.CourseSummary;
 import ca.unb.labline.controller.dto.CreateSessionRequest;
 import ca.unb.labline.controller.dto.LabSessionResponse;
 import ca.unb.labline.service.InstructorSessionService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * SCRUM-9: an instructor creates lab sessions for their course and assigns
- * TAs to them.
+ * TAs to them, and lists their courses and labs for instructor.html.
  * Under /api/instructor, so SecurityConfig only lets instructors and
  * administrators in.
  */
@@ -26,6 +29,17 @@ public class InstructorController {
 
     public InstructorController(InstructorSessionService instructorSessionService) {
         this.instructorSessionService = instructorSessionService;
+    }
+
+    @GetMapping("/courses")
+    public List<CourseSummary> myCourses(Authentication authentication) {
+        return instructorSessionService.myCourses(authentication.getName());
+    }
+
+    @GetMapping("/courses/{courseId}/sessions")
+    public List<LabSessionResponse> sessions(@PathVariable Long courseId,
+            Authentication authentication) {
+        return instructorSessionService.sessionsFor(courseId, authentication.getName());
     }
 
     @PostMapping("/courses/{courseId}/sessions")
