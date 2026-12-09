@@ -178,7 +178,7 @@
           link.className = "btn-secondary";
           link.href = page + lab.id;
           link.target = "_blank";
-          link.rel = "noopener";
+          link.rel = "opener";   // the new tab copies this tab's login (noopener opens it logged out)
           link.textContent = label;
           row.appendChild(link);
         });
