@@ -276,3 +276,11 @@ button { border-radius: 4px; }
 .trend-table .chip { margin-left: 8px; }
 .chip.RECURRING { color: var(--danger); }
 body.trends-page .container { max-width: 900px; }   /* room for one column per term */
+
+/* Rating the help (SCRUM-14) */
+.rating-stars { display: flex; gap: 4px; margin-bottom: 12px; }
+.rating-stars .star {
+  font-size: 1.9rem; line-height: 1; padding: 4px 6px;
+  background: transparent; border: none; color: var(--border);
+}
+.rating-stars .star.on { color: var(--brand); }
