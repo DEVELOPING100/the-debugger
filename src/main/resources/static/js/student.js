@@ -1,7 +1,10 @@
-/* Student page: join a lab (FR4), submit (SCRUM-2), see my place (FR6), edit/cancel (SCRUM-24). */
+/* Student page: join a lab (FR4), submit (SCRUM-2), see my place (FR6), edit/cancel (SCRUM-24),
+   rate the help afterwards (SCRUM-14). */
 (() => {
   const REFRESH_MS = 2000;               // NFR2: refresh every 2 seconds
   const SESSION_KEY = "labline.joinCode";
+  const SKIPPED_KEY = "labline.skippedRatings";   // requests the student chose "Not now" for
+  const STARS = 5;
   const user = LabLine.requireLogin(["STUDENT", "ADMIN"]);
   if (!user) { return; }
 
@@ -12,6 +15,9 @@
   let editing = false;
   let cancelArmed = false;
   let timer = null;
+  let rateable = null;       // RateableRequest I can still rate, or null (SCRUM-14)
+  let shownRatingId = null;  // which request the rating card is drawn for
+  let stars = 0;             // the rating picked so far; 0 = none yet
 
   el("user-name").textContent = user.name;
   el("logout").addEventListener("click", LabLine.logout);
@@ -61,10 +67,18 @@
     try {
       session = await LabLine.api("GET", "/api/sessions/join/" + encodeURIComponent(LabLine.read(SESSION_KEY)));
       myRequest = await LabLine.api("GET", "/api/requests/mine?sessionId=" + session.id);
+      rateable = await loadRateable();
       render();
     } catch (error) {
       LabLine.showMessage(message, error.message, "error");
     }
+  }
+
+  /** Only asked when I have no open request: a resolved one is the one to rate. */
+  async function loadRateable() {
+    if (myRequest !== null) { return null; }
+    const found = await LabLine.api("GET", "/api/requests/mine/rateable?sessionId=" + session.id);
+    return found && !skippedRatings().includes(found.requestId) ? found : null;
   }
 
   function startRefresh() {
@@ -146,6 +160,69 @@
     updateCounter();
   }
 
+  // ---------- rating the help (SCRUM-14) ----------
+
+  el("rating-comment").addEventListener("input", () => {
+    el("rating-counter").textContent = el("rating-comment").value.length + " / 300";
+  });
+
+  el("rating-submit").addEventListener("click", async () => {
+    try {
+      await LabLine.api("POST", "/api/requests/" + rateable.requestId + "/rating", {
+        rating: stars,
+        comment: el("rating-comment").value.trim() || null,
+      });
+      LabLine.showMessage(message, "Thanks for rating the help!", "success");
+      rateable = null;
+      render();
+    } catch (error) {
+      LabLine.showMessage(message, error.message, "error");
+    }
+  });
+
+  // "Not now" only hides the card in this tab; the request can still be rated later.
+  el("rating-skip").addEventListener("click", () => {
+    LabLine.write(SKIPPED_KEY, JSON.stringify(skippedRatings().concat(rateable.requestId)));
+    rateable = null;
+    render();
+  });
+
+  function skippedRatings() {
+    try { return JSON.parse(LabLine.read(SKIPPED_KEY)) || []; } catch (e) { return []; }
+  }
+
+  /** Redrawn only for a new request, so the 2 s refresh doesn't wipe a half-done rating. */
+  function renderRating() {
+    if (shownRatingId === rateable.requestId) { return; }
+    shownRatingId = rateable.requestId;
+    stars = 0;
+    el("rating-question").textContent = rateable.categoryName + ": " + rateable.description;
+    el("rating-comment").value = "";
+    el("rating-counter").textContent = "0 / 300";
+    const row = el("rating-stars");
+    row.innerHTML = "";
+    for (let value = 1; value <= STARS; value++) {
+      const star = document.createElement("button");
+      star.type = "button";
+      star.className = "star";
+      star.textContent = "\u2605";
+      star.setAttribute("role", "radio");
+      star.setAttribute("aria-label", value + (value === 1 ? " star" : " stars"));
+      star.addEventListener("click", () => pickStars(value));
+      row.appendChild(star);
+    }
+    pickStars(0);
+  }
+
+  function pickStars(value) {
+    stars = value;
+    Array.from(el("rating-stars").children).forEach((star, index) => {
+      star.classList.toggle("on", index < value);
+      star.setAttribute("aria-checked", String(index + 1 === value));
+    });
+    el("rating-submit").disabled = value === 0;
+  }
+
   // ---------- drawing the page ----------
 
   function render() {
@@ -155,8 +232,12 @@
     if (!joined) {
       el("request-form-card").classList.add("hidden");
       el("status-card").classList.add("hidden");
+      el("rating-card").classList.add("hidden");
       return;
     }
+
+    el("rating-card").classList.toggle("hidden", rateable === null);
+    if (rateable !== null) { renderRating(); } else { shownRatingId = null; }
 
     el("session-title").textContent = session.courseCode + " · " + session.name;
     el("session-room").textContent = session.room ? "Room " + session.room : "";
