@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LabLine – Manage labs</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="instructor-page">
+  <header class="topbar">
+    <div class="brand">Lab<span>Line</span></div>
+    <div class="row">
+      <span id="user-name" class="muted"></span>
+      <button type="button" id="logout" class="btn-secondary">Log out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- SCRUM-9: pick a course; SCRUM-16 trends are per course -->
+    <section class="card">
+      <h1 style="margin: 0 0 8px;">Manage labs</h1>
+      <label for="course">Course</label>
+      <select id="course"></select>
+      <div class="row" style="margin-top: 12px;">
+        <a id="trends-link" class="btn-secondary" target="_blank" rel="noopener">Topic trends</a>
+        <a href="ta.html" class="btn-secondary">Go to the TA page</a>
+      </div>
+      <p id="no-courses" class="muted hidden">You don't teach any courses in LabLine yet.</p>
+    </section>
+
+    <!-- SCRUM-9: create a lab; the server makes the join code -->
+    <section id="create-card" class="card">
+      <h2>Create a lab</h2>
+      <form id="create-form" novalidate>
+        <label for="lab-name">Name</label>
+        <input id="lab-name" type="text" maxlength="100" placeholder="e.g. Lab 8" required>
+        <label for="lab-room">Room (optional)</label>
+        <input id="lab-room" type="text" maxlength="50" placeholder="e.g. ITC 243">
+        <label for="lab-start">Starts</label>
+        <input id="lab-start" type="datetime-local" required>
+        <label for="lab-end">Ends</label>
+        <input id="lab-end" type="datetime-local" required>
+        <button class="btn-primary" type="submit">Create lab</button>
+      </form>
+    </section>
+
+    <!-- SCRUM-9: the course's labs, with join codes, and adding TAs -->
+    <section id="labs-card" class="card">
+      <h2>Labs</h2>
+      <ul id="lab-list" class="lab-list"></ul>
+      <p id="no-labs" class="muted hidden">No labs yet. Create one above.</p>
+    </section>
+
+    <div id="message" class="message hidden" role="status"></div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/instructor.js"></script>
+</body>
+</html>

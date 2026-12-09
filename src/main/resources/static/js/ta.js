@@ -18,6 +18,8 @@
 
   el("user-name").textContent = user.name;
   el("logout").addEventListener("click", LabLine.logout);
+  // SCRUM-9: instructors land here after login, so they reach their own page from here.
+  el("manage-labs-link").classList.toggle("hidden", user.role !== "INSTRUCTOR" && user.role !== "ADMIN");
 
   // ---------- opening a lab ----------
 
