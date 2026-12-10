@@ -245,6 +245,31 @@ class TaPageFlowIntegrationTest {
         assertEquals("Moved by TA from place 3 to 2 in line", history.get(0).getReason());
     }
 
+    @Test
+    void projectorShowsTheLineWithCategoriesButNoStudentDetails() throws Exception {
+        // Runs the real request with open-in-view off, so a lazily loaded category
+        // read outside the transaction would fail here with a 500 (it once did).
+        Lab lab = newLab("TAPG06");
+        submit(lab, "tapage.f1@unb.ca", "My loop never ends", "Row 1");
+        submit(lab, "tapage.f2@unb.ca", "Merge conflict in pom.xml", "Row 2");
+        claimNext(lab, TA);
+
+        mvc.perform(get("/api/ta/sessions/" + lab.session().getId() + "/projector")
+                        .header("Authorization", basic(TA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.waitingCount").value(1))
+                .andExpect(jsonPath("$.beingHelpedCount").value(1))
+                .andExpect(jsonPath("$.waiting[0].position").value(1))
+                .andExpect(jsonPath("$.waiting[0].category").value("Debugging"))
+                .andExpect(jsonPath("$.waiting[0].seat").doesNotExist())
+                .andExpect(jsonPath("$.waiting[0].description").doesNotExist());
+
+        // Students can't open the projector feed
+        mvc.perform(get("/api/ta/sessions/" + lab.session().getId() + "/projector")
+                        .header("Authorization", basic("tapage.f1@unb.ca")))
+                .andExpect(status().isForbidden());
+    }
+
     // ---- helpers: each one is one call the TA page makes ----
 
     private record Lab(LabSession session, Category category) {

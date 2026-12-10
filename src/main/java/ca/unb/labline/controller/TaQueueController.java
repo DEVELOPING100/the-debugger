@@ -43,8 +43,7 @@ public class TaQueueController {
     @GetMapping("/sessions/{sessionId}/projector")
     public ProjectorResponse projector(@PathVariable Long sessionId,
             Authentication authentication) {
-        return ProjectorResponse.from(
-                taQueueService.viewQueue(sessionId, authentication.getName()));
+        return taQueueService.projectorView(sessionId, authentication.getName());
     }
     
     @PostMapping("/sessions/{sessionId}/claim-next")

@@ -1,5 +1,6 @@
 package ca.unb.labline.service;
 
+import ca.unb.labline.controller.dto.ProjectorResponse;
 import ca.unb.labline.model.HelpRequest;
 import ca.unb.labline.model.LabSession;
 import ca.unb.labline.model.RequestStatus;
@@ -65,6 +66,16 @@ public class TaQueueService {
         requireStaffOf(findSession(sessionId), ta);
         return helpRequestRepository
                 .findBySessionIdAndStatusInOrderByQueueOrderAscIdAsc(sessionId, OPEN_STATUSES);
+    }
+
+    /**
+     * SCRUM-13: the projector view. Built here, inside the transaction, because it reads
+     * each request's category name, which loads lazily (open-in-view is off). Built in
+     * the controller, after the transaction closed, it failed with a 500 error.
+     */
+    @Transactional(readOnly = true)
+    public ProjectorResponse projectorView(Long sessionId, String taEmail) {
+        return ProjectorResponse.from(viewQueue(sessionId, taEmail));
     }
 
     @Transactional
